@@ -1,54 +1,45 @@
-import 'package:love_app/config/leancloud_init.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
-/// 认证服务 — 手机号验证码登录/注册
-///    LeanCloud 的 verifyPhone + signUpOrLoginByMobilePhone
-///    相当于 WMS 项目中 APIService 的 executeAuthLogin 方法
+/// 认证服务 — Supabase 手机验证码登录
 ///
-/// 对比 WMS：不需要 @POST 注解，直接用 async/await 调 HTTP
+/// 对比之前的 LeanCloud:
+///   之前: 手写 HTTP POST /1.1/login + Header + jsonDecode
+///   现在: supabase.auth.signInWithOtp(phone: xxx) 一行搞定！
+///
+/// Supabase 的 Auth 模块自带:
+///   - 短信验证码发送
+///   - 自动注册新用户
+///   - Session 管理（token 自动存储/刷新）
+///   - 用户信息查询
 class AuthService {
-  /// 发送短信验证码（LeanCloud 免费 100 条/天）
-  static Future<void> requestSMSCode(String phone) async {
-    await LeanCloudAPI.post('/1.1/requestSmsCode', {
-      'mobilePhoneNumber': phone,
-    });
+  final _auth = Supabase.instance.client.auth;
+
+  /// 发送短信验证码 — Supabase 自带，国内手机号+86前缀
+  Future<void> sendCode(String phone) async {
+    await _auth.signInWithOtp(phone: '+86$phone');
   }
 
-  /// 验证码登录 — 如果手机号未注册，LeanCloud 会自动创建用户
-  /// 返回: { sessionToken, objectId, nickname, ... }
-  static Future<Map<String, dynamic>> loginWithSMS(
-    String phone,
-    String code,
-  ) async {
-    final result = await LeanCloudAPI.post('/1.1/login', {
-      'mobilePhoneNumber': phone,
-      'smsCode': code,
-    });
-    return result;
-  }
-
-  /// 获取用户信息
-  static Future<Map<String, dynamic>> getUserInfo(
-    String objectId,
-    String sessionToken,
-  ) async {
-    return await LeanCloudAPI.get(
-      '/1.1/users/$objectId',
-      extraHeaders: {'X-LC-Session': sessionToken},
+  /// 验证码登录 — 验证 OTP 并登录
+  /// 返回的 session 包含 access_token、user 等信息
+  Future<AuthResponse> verifyCode(String phone, String code) async {
+    return await _auth.verifyOTP(
+      phone: '+86$phone',
+      token: code,
+      type: OtpType.sms,
     );
   }
 
-  /// 更新用户信息 — 昵称、心情 emoji 等
-  /// sessionToken = 登录凭证，LeanCloud 用于验证身份
-  /// 对比 WMS: Authorization header 中的 sToken
-  static Future<void> updateUser(
-    String objectId,
-    String sessionToken,
-    Map<String, dynamic> data,
-  ) async {
-    await LeanCloudAPI.put(
-      '/1.1/users/$objectId',
-      data,
-      extraHeaders: {'X-LC-Session': sessionToken},
-    );
+  /// 获取当前登录用户
+  User? get currentUser => _auth.currentUser;
+
+  /// 获取当前 session
+  Session? get currentSession => _auth.currentSession;
+
+  /// 是否已登录
+  bool get isLoggedIn => _auth.currentUser != null;
+
+  /// 退出登录
+  Future<void> signOut() async {
+    await _auth.signOut();
   }
 }

@@ -32,13 +32,13 @@ class _NoteComposeScreenState extends State<NoteComposeScreen> {
     final auth = context.read<AuthProvider>();
     final couple = auth.couple!;
     // 找出对方的 objectId
-    final partnerId = couple.user1?.objectId == auth.currentUser!.objectId
-        ? couple.user2!.objectId
-        : couple.user1!.objectId;
+    final partnerId = couple.user1?.id == auth.currentUser!.id
+        ? couple.user2!.id
+        : couple.user1!.id;
 
     try {
       await context.read<NoteProvider>().sendNote(
-            fromUserId: auth.currentUser!.objectId,
+            fromUserId: auth.currentUser!.id,
             fromUserName: auth.currentUser!.nickname ?? '我',
             toUserId: partnerId,
             content: content,

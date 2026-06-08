@@ -82,8 +82,8 @@ class _NoteListScreenState extends State<NoteListScreen>
         return NoteCard(
           note: note,
           isSent: isSent,
-          onTap: () => note.markAsRead(note, auth.sessionToken!),
-          onStar: () => note.toggleStar(note, auth.sessionToken!),
+          onTap: () => note.markAsRead(note),
+          onStar: () => note.toggleStar(note),
         );
       },
     );

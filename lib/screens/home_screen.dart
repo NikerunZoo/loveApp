@@ -34,10 +34,7 @@ class _HomeScreenState extends State<HomeScreen> {
         home.init(auth.couple!);
       }
       if (auth.isLoggedIn) {
-        note.loadNotes(
-          userId: auth.currentUser!.objectId,
-          sessionToken: auth.sessionToken!,
-        );
+        note.loadNotes(auth.currentUser!.id);
       }
     });
   }

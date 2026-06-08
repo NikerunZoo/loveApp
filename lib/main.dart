@@ -1,16 +1,23 @@
-import 'package:flutter/material.dart'; // Material Design 组件库
-import 'package:provider/provider.dart'; // 状态管理（类似WMS项目中的MVP Presenter）
-import 'package:flutter_easyloading/flutter_easyloading.dart'; // Loading 提示
-import 'package:love_app/config/app_colors.dart'; // 天空蓝配色
-import 'package:love_app/providers/auth_provider.dart'; // 认证状态（登录/配对）
-import 'package:love_app/providers/home_provider.dart'; // 首页数据（天数/情话）
-import 'package:love_app/providers/note_provider.dart'; // 纸条状态
-import 'package:love_app/screens/splash_screen.dart'; // 启动页
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import 'package:flutter_easyloading/flutter_easyloading.dart';
+import 'package:supabase_flutter/supabase_flutter.dart'; // Supabase SDK
+import 'package:love_app/config/app_colors.dart';
+import 'package:love_app/config/supabase_init.dart';
+import 'package:love_app/providers/auth_provider.dart';
+import 'package:love_app/providers/home_provider.dart';
+import 'package:love_app/providers/note_provider.dart';
+import 'package:love_app/screens/splash_screen.dart';
 
 /// App 入口 — 相当于 WMS 项目中 MyApplication + 第一个 Activity
-void main() {
-  WidgetsFlutterBinding.ensureInitialized(); // 确保 Flutter 框架已初始化（调用原生插件前必须）
-  runApp(const LoveApp()); // 启动 App，类似 Android 的 startActivity
+void main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  // 初始化 Supabase — 类似 WMS 中 MyApplication.onCreate() 初始化 Retrofit
+  await Supabase.initialize(
+    url: SupabaseConfig.url,
+    publishableKey: SupabaseConfig.anonKey,
+  );
+  runApp(const LoveApp());
 }
 
 /// 根 Widget — 整个 App 从这里开始构建
