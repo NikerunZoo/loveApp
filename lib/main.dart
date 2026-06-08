@@ -68,10 +68,10 @@ class LoveApp extends StatelessWidget {
             ),
           ),
           // 全局页面过渡动画：从右滑入（iOS 风格）
-          pageTransitionsTheme: const PageTransitionsTheme(
+          pageTransitionsTheme: PageTransitionsTheme(
             builders: {
-              TargetPlatform.android: CupertinoPageTransitionsBuilder(),
-              TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
+              TargetPlatform.android: const CupertinoPageTransitionsBuilder(),
+              TargetPlatform.iOS: const CupertinoPageTransitionsBuilder(),
             },
           ),
         ),
