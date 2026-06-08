@@ -152,7 +152,7 @@ class _DiaryScreenState extends State<DiaryScreen> {
                   ? _buildEmpty()
                   : ListView.builder(
                       padding: const EdgeInsets.all(16),
-                      itemCount: _entries.length + 1, // +1 for hint footer
+                      itemCount: _entries.length + 1,
                       itemBuilder: (context, index) {
                         if (index == _entries.length) {
                           return _buildHint();
@@ -162,6 +162,7 @@ class _DiaryScreenState extends State<DiaryScreen> {
                         return _buildEntry(entry, isMe);
                       },
                     ),
+            ),
       floatingActionButton: FloatingActionButton(
         onPressed: _add,
         backgroundColor: AppColors.accent,
