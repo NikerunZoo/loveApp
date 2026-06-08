@@ -1,8 +1,8 @@
-/// 纪念日模型 — 映射 LeanCloud 的 Anniversary 表
+/// 纪念日模型 — Supabase anniversary 表
 ///
 /// 功能: 纪念日列表、倒计时、重复提醒
 class Anniversary {
-  final String? objectId;
+  final int? id;               // Supabase 自增主键
   final String title;          // 名称：在一起、她生日、情人节
   final DateTime date;         // 日期
   final String repeatType;     // 重复：yearly(每年) / monthly(每月) / once(一次)
@@ -10,7 +10,7 @@ class Anniversary {
   final String coupleId;       // 属于哪对情侣
 
   Anniversary({
-    this.objectId,
+    this.id,
     required this.title,
     required this.date,
     this.repeatType = 'yearly',
@@ -18,40 +18,32 @@ class Anniversary {
     required this.coupleId,
   });
 
-  /// 从 JSON 创建
-  factory Anniversary.fromJson(Map<String, dynamic> json) {
+  /// 从 Supabase 查询结果创建
+  factory Anniversary.fromSupabase(Map<String, dynamic> json) {
     return Anniversary(
-      objectId: json['objectId'],
+      id: json['id'],
       title: json['title'] ?? '',
-      date: DateTime.parse(json['date']['iso']),
-      repeatType: json['repeatType'] ?? 'yearly',
-      reminderDays: json['reminderDays'] ?? 3,
-      coupleId: json['coupleId']?['objectId'] ?? json['coupleId'] ?? '',
+      date: DateTime.parse(json['date']),
+      repeatType: json['repeat_type'] ?? 'yearly',
+      reminderDays: json['reminder_days'] ?? 3,
+      coupleId: json['couple_id']?.toString() ?? '',
     );
   }
 
-  /// 转为创建格式 — LeanCloud Pointer + Date 类型
-  Map<String, dynamic> toCreateJson() => {
+  /// 转为 Supabase insert/update 格式
+  Map<String, dynamic> toSupabaseJson() => {
+        if (id != null) 'id': id,
         'title': title,
-        'date': {
-          '__type': 'Date',
-          'iso': '${date.toIso8601String().split('T')[0]}T00:00:00.000Z',
-        },
-        'repeatType': repeatType,
-        'reminderDays': reminderDays,
-        'couple': {
-          '__type': 'Pointer',
-          'className': 'Couple',
-          'objectId': coupleId,
-        },
+        'date': date.toIso8601String(),
+        'repeat_type': repeatType,
+        'reminder_days': reminderDays,
+        'couple_id': coupleId,
       };
 
   /// 距离下一个纪念日还剩几天 — Dart getter
   int get daysUntil {
     final now = DateTime.now();
-    // 今年的纪念日
     var nextDate = DateTime(now.year, date.month, date.day);
-    // 如果今年已经过了，跳到明年/下月
     if (nextDate.isBefore(now) || nextDate.isAtSameMomentAs(now)) {
       if (repeatType == 'yearly') {
         nextDate = DateTime(now.year + 1, date.month, date.day);

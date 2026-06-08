@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:love_app/providers/auth_provider.dart';
+import 'package:love_app/models/love_note.dart';
 import 'package:love_app/providers/note_provider.dart';
 import 'package:love_app/widgets/note_card.dart';
 import 'note_compose_screen.dart';
@@ -24,6 +25,14 @@ class _NoteListScreenState extends State<NoteListScreen>
   void initState() {
     super.initState();
     _tabController = TabController(length: 3, vsync: this);
+    // 每次进入页面刷新纸条列表
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final auth = context.read<AuthProvider>();
+      final userId = auth.currentUser?.id;
+      if (userId != null) {
+        context.read<NoteProvider>().loadNotes(userId);
+      }
+    });
   }
 
   @override
@@ -66,24 +75,29 @@ class _NoteListScreenState extends State<NoteListScreen>
           _buildList(noteProvider.received, auth, noteProvider, false),
           // 发出的
           _buildList(noteProvider.sent, auth, noteProvider, true),
-          // 收藏
-          _buildList(noteProvider.starred, auth, noteProvider, true),
+          // 收藏（混合列表，每条笔记单独判断方向）
+          _buildList(noteProvider.starred, auth, noteProvider, null),
         ],
       ),
     );
   }
 
-  Widget _buildList(List list, AuthProvider auth, NoteProvider note, bool isSent) {
+  Widget _buildList(
+      List<LoveNote> notes, AuthProvider auth, NoteProvider noteProvider, bool? fixedIsSent) {
+    final currentUserId = auth.currentUser?.id;
     return ListView.builder(
       padding: const EdgeInsets.symmetric(vertical: 8),
-      itemCount: list.length,
+      itemCount: notes.length,
       itemBuilder: (context, index) {
-        final note = list[index];
+        final note = notes[index];
+        // fixedIsSent 为 null 时（收藏Tab混合列表），根据每条笔记的 fromUserId 判断方向
+        final isSent = fixedIsSent ??
+            (currentUserId != null && note.fromUserId == currentUserId);
         return NoteCard(
           note: note,
           isSent: isSent,
-          onTap: () => note.markAsRead(note),
-          onStar: () => note.toggleStar(note),
+          onTap: () => noteProvider.markAsRead(note),
+          onStar: () => noteProvider.toggleStar(note),
         );
       },
     );

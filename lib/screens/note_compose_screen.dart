@@ -30,16 +30,29 @@ class _NoteComposeScreenState extends State<NoteComposeScreen> {
       return;
     }
     final auth = context.read<AuthProvider>();
-    final couple = auth.couple!;
-    // 找出对方的 objectId
-    final partnerId = couple.user1?.id == auth.currentUser!.id
-        ? couple.user2!.id
-        : couple.user1!.id;
+    final couple = auth.couple;
+    if (couple == null) {
+      EasyLoading.showError('还未配对，无法发送');
+      return;
+    }
+    final currentUser = auth.currentUser;
+    if (currentUser == null) {
+      EasyLoading.showError('请先登录');
+      return;
+    }
+    // 找出对方的 id
+    final partnerId = couple.user1?.id == currentUser.id
+        ? couple.user2?.id
+        : couple.user1?.id;
+    if (partnerId == null) {
+      EasyLoading.showError('对方还未加入配对');
+      return;
+    }
 
     try {
       await context.read<NoteProvider>().sendNote(
-            fromUserId: auth.currentUser!.id,
-            fromUserName: auth.currentUser!.nickname ?? '我',
+            fromUserId: currentUser.id,
+            fromUserName: currentUser.nickname ?? '我',
             toUserId: partnerId,
             content: content,
           );

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:flutter_easyloading/flutter_easyloading.dart';
@@ -6,11 +7,7 @@ import 'package:love_app/providers/auth_provider.dart';
 import 'pair_screen.dart';
 import 'home_screen.dart';
 
-/// 登录页 — 手机号 + 验证码
-///
-/// 对比 WMS 的 LoginActivity:
-///   同一个逻辑，但不需要 findViewById + setOnClickListener
-///   TextEditingController = EditText.getText()
+/// 登录/注册页 — 邮箱 + 密码 + 昵称
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
 
@@ -19,55 +16,66 @@ class LoginScreen extends StatefulWidget {
 }
 
 class _LoginScreenState extends State<LoginScreen> {
-  // TextEditingController = 输入框控制器，类似 EditText
-  final _phoneController = TextEditingController();
-  final _codeController = TextEditingController();
-  bool _codeSent = false; // 是否已发送验证码（控制输入框显示）
+  final _emailController = TextEditingController();
+  final _passwordController = TextEditingController();
+  final _nicknameController = TextEditingController();
+  bool _isRegister = false;
+  bool _obscurePassword = true;
 
   @override
   void dispose() {
-    // 释放资源 — 类似 Android 的 onDestroy
-    _phoneController.dispose();
-    _codeController.dispose();
+    _emailController.dispose();
+    _passwordController.dispose();
+    _nicknameController.dispose();
     super.dispose();
   }
 
-  /// 发送验证码
-  Future<void> _sendCode() async {
-    final phone = _phoneController.text.trim();
-    if (phone.length != 11) {
-      EasyLoading.showError('请输入正确的手机号');
-      return;
-    }
-    try {
-      await context.read<AuthProvider>().sendCode(phone);
-      setState(() => _codeSent = true);
-      EasyLoading.showSuccess('验证码已发送');
-    } catch (e) {
-      EasyLoading.showError('发送失败: $e');
-    }
-  }
+  Future<void> _submit() async {
+    final email = _emailController.text.trim();
+    final password = _passwordController.text;
 
-  /// 登录
-  Future<void> _login() async {
-    final phone = _phoneController.text.trim();
-    final code = _codeController.text.trim();
-    if (code.length != 6) {
-      EasyLoading.showError('请输入6位验证码');
+    if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(email)) {
+      EasyLoading.showError('请输入正确的邮箱地址');
       return;
     }
+    if (password.length < 6) {
+      EasyLoading.showError('密码至少6位');
+      return;
+    }
+    if (_isRegister) {
+      final nickname = _nicknameController.text.trim();
+      if (nickname.isEmpty) {
+        EasyLoading.showError('请输入昵称');
+        return;
+      }
+    }
+
+    final auth = context.read<AuthProvider>();
     try {
-      await context.read<AuthProvider>().login(phone, code);
-      final auth = context.read<AuthProvider>();
-      // 登录后根据配对状态跳转
+      if (_isRegister) {
+        final nickname = _nicknameController.text.trim();
+        await auth.register(email, password, nickname: nickname);
+        await auth.login(email, password);
+      } else {
+        await auth.login(email, password);
+      }
+      if (!mounted) return;
       Navigator.pushReplacement(
         context,
         MaterialPageRoute(
-          builder: (_) => auth.isPaired ? const HomeScreen() : const PairScreen(),
+          builder: (_) =>
+              auth.isPaired ? const HomeScreen() : const PairScreen(),
         ),
       );
     } catch (e) {
-      EasyLoading.showError('登录失败: $e');
+      final msg = e.toString().contains('Invalid login credentials')
+          ? '邮箱或密码错误'
+          : e.toString().contains('already registered')
+              ? '该邮箱已注册，请直接登录'
+              : e.toString().contains('weak_password')
+                  ? '密码太弱，至少6位'
+                  : '操作失败: ${e.toString().split('Exception: ').last}';
+      EasyLoading.showError(msg);
     }
   }
 
@@ -77,7 +85,6 @@ class _LoginScreenState extends State<LoginScreen> {
       body: Container(
         decoration: const BoxDecoration(gradient: AppColors.gradientLight),
         child: SafeArea(
-          // SafeArea = 避开刘海屏/状态栏
           child: Center(
             child: SingleChildScrollView(
               padding: const EdgeInsets.all(32),
@@ -95,14 +102,30 @@ class _LoginScreenState extends State<LoginScreen> {
                     ),
                   ),
                   const SizedBox(height: 32),
-                  // 手机号输入框
+                  // 昵称输入框（注册模式才显示）
+                  if (_isRegister) ...[
+                    TextField(
+                      controller: _nicknameController,
+                      decoration: InputDecoration(
+                        hintText: '昵称（如：宝贝）',
+                        prefixIcon: const Icon(Icons.person_outline),
+                        filled: true,
+                        fillColor: Colors.white,
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          borderSide: BorderSide.none,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                  ],
+                  // 邮箱输入框
                   TextField(
-                    controller: _phoneController,
-                    keyboardType: TextInputType.phone,
-                    maxLength: 11,
+                    controller: _emailController,
+                    keyboardType: TextInputType.emailAddress,
                     decoration: InputDecoration(
-                      hintText: '手机号',
-                      prefixIcon: const Icon(Icons.phone_iphone),
+                      hintText: '邮箱',
+                      prefixIcon: const Icon(Icons.email_outlined),
                       filled: true,
                       fillColor: Colors.white,
                       border: OutlineInputBorder(
@@ -112,33 +135,52 @@ class _LoginScreenState extends State<LoginScreen> {
                     ),
                   ),
                   const SizedBox(height: 12),
-                  // 验证码输入框（发送验证码后才显示）
-                  if (_codeSent)
-                    TextField(
-                      controller: _codeController,
-                      keyboardType: TextInputType.number,
-                      maxLength: 6,
-                      decoration: InputDecoration(
-                        hintText: '验证码',
-                        prefixIcon: const Icon(Icons.lock_outline),
-                        filled: true,
-                        fillColor: Colors.white,
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(12),
-                          borderSide: BorderSide.none,
+                  // 密码输入框
+                  TextField(
+                    controller: _passwordController,
+                    obscureText: _obscurePassword,
+                    decoration: InputDecoration(
+                      hintText: '密码（至少6位）',
+                      prefixIcon: const Icon(Icons.lock_outline),
+                      suffixIcon: IconButton(
+                        icon: Icon(
+                          _obscurePassword
+                              ? Icons.visibility_off
+                              : Icons.visibility,
+                          color: AppColors.textLight,
                         ),
+                        onPressed: () =>
+                            setState(() => _obscurePassword = !_obscurePassword),
+                      ),
+                      filled: true,
+                      fillColor: Colors.white,
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                        borderSide: BorderSide.none,
                       ),
                     ),
+                  ),
                   const SizedBox(height: 20),
-                  // 登录按钮
+                  // 登录/注册按钮
                   SizedBox(
                     width: double.infinity,
                     child: ElevatedButton(
-                      onPressed: _codeSent ? _login : _sendCode,
+                      onPressed: _submit,
                       child: Text(
-                        _codeSent ? '登录' : '获取验证码',
-                        style: const TextStyle(fontSize: 16, color: Colors.white),
+                        _isRegister ? '注册' : '登录',
+                        style:
+                            const TextStyle(fontSize: 16, color: Colors.white),
                       ),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  // 切换登录/注册
+                  TextButton(
+                    onPressed: () => setState(() => _isRegister = !_isRegister),
+                    child: Text(
+                      _isRegister ? '已有账号？去登录' : '没有账号？去注册',
+                      style:
+                          const TextStyle(color: AppColors.primary, fontSize: 14),
                     ),
                   ),
                 ],

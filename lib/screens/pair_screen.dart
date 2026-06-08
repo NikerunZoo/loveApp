@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';           // Clipboard
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
-import 'package:qr_flutter/qr_flutter.dart';       // 二维码生成
+import 'package:qr_flutter/qr_flutter.dart';
 import 'package:flutter_easyloading/flutter_easyloading.dart';
 import 'package:love_app/config/app_colors.dart';
 import 'package:love_app/providers/auth_provider.dart';
+import 'login_screen.dart';
 import 'home_screen.dart';
+import 'scan_screen.dart';
 
 /// 配对页面 — 创建配对码/二维码 + 输入码加入
 ///
@@ -20,12 +22,11 @@ class PairScreen extends StatefulWidget {
 
 class _PairScreenState extends State<PairScreen>
     with SingleTickerProviderStateMixin {
-  // with = Dart 的混入（Mixin），类似 implements 多个接口
-  // SingleTickerProviderStateMixin = 提供 TabController 需要的动画时钟
   late TabController _tabController;
-  String? _pairCode;                        // 生成的配对码
+  String? _pairCode;
   final _codeController = TextEditingController();
   bool _isCreating = false;
+  DateTime _startDate = DateTime.now(); // 默认今天，用户可以改
 
   @override
   void initState() {
@@ -44,14 +45,29 @@ class _PairScreenState extends State<PairScreen>
   Future<void> _createPair() async {
     setState(() => _isCreating = true);
     try {
+      final dateStr = '${_startDate.year}-${_startDate.month.toString().padLeft(2, '0')}-${_startDate.day.toString().padLeft(2, '0')}';
       final code = await context
           .read<AuthProvider>()
-          .createPair('2025-07-20'); // 你们在一起的日子
+          .createPair(dateStr);
       setState(() => _pairCode = code);
     } catch (e) {
       EasyLoading.showError('创建失败: $e');
     }
     setState(() => _isCreating = false);
+  }
+
+  /// 选择纪念日
+  Future<void> _pickDate() async {
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _startDate,
+      firstDate: DateTime(2000),
+      lastDate: DateTime.now(),
+      helpText: '选择你们在一起的日子',
+    );
+    if (picked != null) {
+      setState(() => _startDate = picked);
+    }
   }
 
   /// 加入配对
@@ -72,10 +88,40 @@ class _PairScreenState extends State<PairScreen>
     }
   }
 
+  /// 扫码加入
+  Future<void> _scanQrCode() async {
+    final code = await Navigator.push<String>(
+      context,
+      MaterialPageRoute(builder: (_) => const ScanScreen()),
+    );
+    if (code != null && code.length == 6) {
+      _codeController.text = code;
+      // 自动加入
+      await _joinPair();
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('配对')),
+      appBar: AppBar(
+        title: const Text('配对'),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.logout, size: 20),
+            tooltip: '退出登录',
+            onPressed: () async {
+              await context.read<AuthProvider>().signOut();
+              if (!context.mounted) return;
+              Navigator.pushAndRemoveUntil(
+                context,
+                MaterialPageRoute(builder: (_) => const LoginScreen()),
+                (route) => false,
+              );
+            },
+          ),
+        ],
+      ),
       body: Column(
         children: [
           // Tab 切换条
@@ -171,7 +217,7 @@ class _PairScreenState extends State<PairScreen>
               label: const Text('复制配对码'),
             ),
           ] else ...[
-            // 未生成 → 创建按钮
+            // 未生成 → 选日期 + 创建按钮
             const Text('📱', style: TextStyle(fontSize: 48)),
             const SizedBox(height: 12),
             const Text('创建一个情侣配对',
@@ -179,7 +225,30 @@ class _PairScreenState extends State<PairScreen>
             const SizedBox(height: 8),
             const Text('生成配对码后，让她扫码加入',
                 style: TextStyle(fontSize: 13, color: AppColors.textLight)),
-            const SizedBox(height: 24),
+            const SizedBox(height: 20),
+            // 日期选择
+            InkWell(
+              onTap: _pickDate,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(Icons.calendar_today, size: 18, color: AppColors.primary),
+                    const SizedBox(width: 8),
+                    Text(
+                      '${_startDate.year}.${_startDate.month.toString().padLeft(2, '0')}.${_startDate.day.toString().padLeft(2, '0')}',
+                      style: const TextStyle(fontSize: 16, color: AppColors.textDark),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 20),
             ElevatedButton(
               onPressed: _isCreating ? null : _createPair,
               child: Text(_isCreating ? '创建中...' : '创建配对'),
@@ -228,6 +297,12 @@ class _PairScreenState extends State<PairScreen>
               onPressed: _joinPair,
               child: const Text('加入配对'),
             ),
+          ),
+          const SizedBox(height: 12),
+          OutlinedButton.icon(
+            onPressed: _scanQrCode,
+            icon: const Icon(Icons.qr_code_scanner),
+            label: const Text('扫码加入'),
           ),
         ],
       ),

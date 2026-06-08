@@ -1,5 +1,6 @@
 import 'dart:math';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:love_app/utils/app_logger.dart';
 
 /// 情侣关系服务 — Supabase 数据库 CRUD
 ///
@@ -19,23 +20,33 @@ class CoupleService {
     required String userId,
     required String startDate,
   }) async {
-    final code = generatePairCode();
-    final expiry = DateTime.now().add(const Duration(minutes: 3)).toIso8601String();
+    AppLogger.start('[CoupleService] createCouple', params: {'userId': userId, 'startDate': startDate});
+    try {
+      // 验证用户存在
+      final userExists = await _db.from('profiles').select('id').eq('id', userId);
+      if (userExists.isEmpty) throw Exception('用户不存在，请先注册');
 
-    // Supabase 的 insert 自动处理类型转换（不需要 __type: Pointer 了！）
-    final result = await _db.from('couple').insert({
-      'start_date': startDate,
-      'user1_id': userId,
-      'pair_code': code,
-      'pair_code_expiry': expiry,
-    }).select().single();
+      final code = generatePairCode();
+      final expiry = DateTime.now().add(const Duration(minutes: 3)).toIso8601String();
 
-    // 更新用户绑定 coupleId
-    await _db.from('profiles').update({
-      'couple_id': result['id'],
-    }).eq('id', userId);
+      final result = await _db.from('couple').insert({
+        'start_date': startDate,
+        'user1_id': userId,
+        'pair_code': code,
+        'pair_code_expiry': expiry,
+      }).select().single();
 
-    return {...result, 'pairCode': code};
+      await _db.from('profiles').update({
+        'couple_id': result['id'],
+      }).eq('id', userId);
+
+      AppLogger.log('[CoupleService] createCouple 创建成功',
+          result: 'coupleId=${result['id']}, pairCode=$code');
+      return {...result, 'pairCode': code};
+    } catch (e) {
+      AppLogger.error('[CoupleService] createCouple', e, params: {'userId': userId});
+      rethrow;
+    }
   }
 
   /// 通过配对码加入
@@ -43,35 +54,80 @@ class CoupleService {
     required String code,
     required String userId,
   }) async {
-    // 查找配对码
-    final results = await _db.from('couple').select().eq('pair_code', code);
-    if (results.isEmpty) throw Exception('配对码无效');
+    AppLogger.start('[CoupleService] joinByCode', params: {'code': code, 'userId': userId});
+    try {
+      final results = await _db.from('couple').select().eq('pair_code', code);
+      if (results.isEmpty) throw Exception('配对码无效');
 
-    final couple = results.first;
-    final expiry = DateTime.parse(couple['pair_code_expiry']);
-    if (DateTime.now().isAfter(expiry)) throw Exception('配对码已过期');
-    if (couple['user2_id'] != null) throw Exception('该关系已有两人');
+      final couple = results.first;
+      // 不能加入自己创建的配对
+      if (couple['user1_id'] == userId) throw Exception('不能自己和自己配对');
+      // 验证当前用户是已注册的合法用户
+      final userExists = await _db.from('profiles').select('id').eq('id', userId);
+      if (userExists.isEmpty) throw Exception('用户不存在，请先注册');
+      // 验证创建配对的用户是合法用户
+      final creatorExists = await _db.from('profiles').select('id').eq('id', couple['user1_id']);
+      if (creatorExists.isEmpty) throw Exception('创建配对的用户已注销');
+      final expiry = DateTime.parse(couple['pair_code_expiry']);
+      if (DateTime.now().isAfter(expiry)) throw Exception('配对码已过期');
+      if (couple['user2_id'] != null) throw Exception('该关系已有两人');
 
-    // 更新 Couple 的 user2
-    await _db.from('couple').update({
-      'user2_id': userId,
-    }).eq('id', couple['id']);
+      await _db.from('couple').update({
+        'user2_id': userId,
+      }).eq('id', couple['id']);
 
-    // 更新当前用户
-    await _db.from('profiles').update({
-      'couple_id': couple['id'],
-    }).eq('id', userId);
+      await _db.from('profiles').update({
+        'couple_id': couple['id'],
+      }).eq('id', userId);
+
+      AppLogger.log('[CoupleService] joinByCode 加入成功', result: 'coupleId=${couple['id']}');
+    } catch (e) {
+      AppLogger.error('[CoupleService] joinByCode', e, params: {'code': code, 'userId': userId});
+      rethrow;
+    }
   }
 
   /// 获取情侣关系（含双方信息）
   Future<Map<String, dynamic>?> getCouple(String coupleId) async {
-    final results = await _db.from('couple').select('*, user1:profiles!couple_user1_id_fkey(id,nickname,mood_emoji), user2:profiles!couple_user2_id_fkey(id,nickname,mood_emoji)').eq('id', coupleId);
-    return results.isNotEmpty ? results.first : null;
+    AppLogger.start('[CoupleService] getCouple', params: {'coupleId': coupleId});
+    try {
+      final results = await _db.from('couple').select('*, user1:profiles!couple_user1_id_fkey(id,nickname,mood_emoji), user2:profiles!couple_user2_id_fkey(id,nickname,mood_emoji)').eq('id', coupleId);
+      final result = results.isNotEmpty ? results.first : null;
+      AppLogger.log('[CoupleService] getCouple', result: result != null ? 'found' : 'not_found');
+      return result;
+    } catch (e) {
+      AppLogger.error('[CoupleService] getCouple', e, params: {'coupleId': coupleId});
+      return null;
+    }
   }
 
   /// 查询当前用户所属的 couple
   Future<String?> getMyCoupleId(String userId) async {
-    final results = await _db.from('profiles').select('couple_id').eq('id', userId).single();
-    return results['couple_id']?.toString();
+    AppLogger.start('[CoupleService] getMyCoupleId', params: {'userId': userId});
+    try {
+      final results = await _db.from('profiles').select('couple_id').eq('id', userId);
+      if (results.isEmpty) {
+        AppLogger.log('[CoupleService] getMyCoupleId profile不存在');
+        return null;
+      }
+      final coupleId = results.first['couple_id']?.toString();
+      AppLogger.log('[CoupleService] getMyCoupleId', result: coupleId ?? '无配对');
+      return coupleId;
+    } catch (e) {
+      AppLogger.error('[CoupleService] getMyCoupleId', e, params: {'userId': userId});
+      return null;
+    }
+  }
+
+  /// 更新纪念日（我们在一起的日子）
+  Future<void> updateStartDate(String coupleId, String newDate) async {
+    AppLogger.start('[CoupleService] updateStartDate', params: {'coupleId': coupleId, 'newDate': newDate});
+    try {
+      await _db.from('couple').update({'start_date': newDate}).eq('id', coupleId);
+      AppLogger.log('[CoupleService] updateStartDate 成功');
+    } catch (e) {
+      AppLogger.error('[CoupleService] updateStartDate', e);
+      rethrow;
+    }
   }
 }

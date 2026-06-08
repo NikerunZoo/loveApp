@@ -41,7 +41,7 @@ class LoveApp extends StatelessWidget {
       child: MaterialApp(
         title: '属于我们',
         debugShowCheckedModeBanner: false, // 去掉右上角的 Debug 横幅
-        // ThemeData = 全局主题，类似 WMS 的 styles.xml
+        // ThemeData = 全局主题
         theme: ThemeData(
           // ColorScheme.fromSeed = 根据种子色自动生成一整套配色方案
           colorScheme: ColorScheme.fromSeed(
@@ -66,6 +66,13 @@ class LoveApp extends StatelessWidget {
               ),
               padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 14),
             ),
+          ),
+          // 全局页面过渡动画：从右滑入（iOS 风格）
+          pageTransitionsTheme: const PageTransitionsTheme(
+            builders: {
+              TargetPlatform.android: CupertinoPageTransitionsBuilder(),
+              TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
+            },
           ),
         ),
         home: const SplashScreen(), // 首页 = 启动页

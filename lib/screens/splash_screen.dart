@@ -24,20 +24,24 @@ class _SplashScreenState extends State<SplashScreen> {
   @override
   void initState() {
     super.initState();
-    // 2秒后自动跳转
-    Future.delayed(const Duration(seconds: 2), () {
-      if (!mounted) return; // 防止页面已销毁还跳转
-      // context.read<T>() = 获取 Provider，但不监听变化
-      final auth = context.read<AuthProvider>();
-      // 根据登录状态跳转不同页面
-      Navigator.pushReplacement(
-        context,
-        MaterialPageRoute(
-          builder: (_) =>
-              auth.isLoggedIn ? const HomeScreen() : const LoginScreen(),
-        ),
-      );
-    });
+    // 等待 Session 恢复，然后跳转
+    _navigateAfterSessionCheck();
+  }
+
+  Future<void> _navigateAfterSessionCheck() async {
+    // Supabase 的 initialSession 已经是同步的（初始化时 await 过了），
+    // 这里额外等一帧确保 Provider 构建完成
+    await Future.delayed(const Duration(milliseconds: 100));
+    if (!mounted) return;
+
+    final auth = context.read<AuthProvider>();
+    if (!mounted) return;
+
+    final destination = auth.isLoggedIn ? const HomeScreen() : const LoginScreen();
+    Navigator.pushReplacement(
+      context,
+      MaterialPageRoute(builder: (_) => destination),
+    );
   }
 
   @override

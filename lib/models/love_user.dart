@@ -17,10 +17,11 @@ class LoveUser {
   });
 
   /// 从 Supabase User 对象创建
-  factory LoveUser.fromSupabase(User user, {String? moodEmoji}) {
+  /// [nickname] 和 [moodEmoji] 优先从 profiles 表传入，fallback 到 auth metadata
+  factory LoveUser.fromSupabase(User user, {String? nickname, String? moodEmoji}) {
     return LoveUser(
       id: user.id,
-      nickname: user.userMetadata?['nickname'],
+      nickname: nickname ?? user.userMetadata?['nickname'],
       phone: user.phone,
       moodEmoji: moodEmoji ?? user.userMetadata?['mood_emoji'],
     );

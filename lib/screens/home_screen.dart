@@ -6,6 +6,9 @@ import 'package:love_app/providers/home_provider.dart';
 import 'package:love_app/providers/note_provider.dart';
 import 'package:love_app/widgets/love_counter.dart';
 import 'package:love_app/widgets/mood_selector.dart';
+import 'login_screen.dart';
+import 'album_screen.dart';
+import 'diary_screen.dart';
 import 'note_list_screen.dart';
 import 'note_compose_screen.dart';
 import 'anniversary_screen.dart';
@@ -22,21 +25,35 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
+  bool _disposed = false;
+
   @override
   void initState() {
     super.initState();
-    // addPostFrameCallback = 等第一帧渲染完再执行（此时 context 可用）
-    WidgetsBinding.instance.addPostFrameCallback((_) {
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (_disposed) return;
       final auth = context.read<AuthProvider>();
       final home = context.read<HomeProvider>();
       final note = context.read<NoteProvider>();
+
+      // 等待 session 恢复完成
+      await auth.restoreSession();
+      if (_disposed) return;
+
       if (auth.couple != null) {
         home.init(auth.couple!);
       }
-      if (auth.isLoggedIn) {
-        note.loadNotes(auth.currentUser!.id);
+      final userId = auth.currentUser?.id;
+      if (auth.isLoggedIn && userId != null) {
+        note.loadNotes(userId);
       }
     });
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    super.dispose();
   }
 
   @override
@@ -47,6 +64,122 @@ class _HomeScreenState extends State<HomeScreen> {
     final note = context.watch<NoteProvider>();
 
     return Scaffold(
+      drawer: Drawer(
+        child: SafeArea(
+          child: Column(
+            children: [
+              // 用户信息头部
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(24),
+                decoration: const BoxDecoration(gradient: AppColors.gradient),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    CircleAvatar(
+                      radius: 32,
+                      backgroundColor: Colors.white,
+                      child: Text(
+                        auth.currentUser?.nickname?.isNotEmpty == true
+                            ? auth.currentUser!.nickname![0]
+                            : '💕',
+                        style: const TextStyle(fontSize: 28),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    Text(
+                      auth.currentUser?.nickname ?? '未设置昵称',
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 20,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      auth.email ?? '',
+                      style: const TextStyle(color: Colors.white70, fontSize: 14),
+                    ),
+                  ],
+                ),
+              ),
+              // 配对信息
+              if (auth.couple != null) ...[
+                Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.favorite, color: AppColors.accent, size: 18),
+                      const SizedBox(width: 8),
+                      Text(
+                        '与 ${auth.partnerName ?? 'TA'} 配对中',
+                        style: const TextStyle(fontSize: 14, color: AppColors.textDark),
+                      ),
+                    ],
+                  ),
+                ),
+                const Divider(),
+              ],
+              // 编辑昵称
+              ListTile(
+                leading: const Icon(Icons.edit, color: AppColors.primary),
+                title: const Text('修改昵称'),
+                onTap: () {
+                  Navigator.pop(context);
+                  _showEditNickname(context);
+                },
+              ),
+              const Spacer(),
+              // 退出登录
+              const Divider(),
+              ListTile(
+                leading: const Icon(Icons.logout, color: AppColors.accent),
+                title: const Text('退出登录', style: TextStyle(color: AppColors.accent)),
+                onTap: () async {
+                  // 关闭 Drawer
+                  Navigator.pop(context);
+                  // 确认对话框
+                  final confirm = await showDialog<bool>(
+                    context: context,
+                    builder: (ctx) => AlertDialog(
+                      title: const Text('退出登录'),
+                      content: const Text('确定要退出登录吗？'),
+                      actions: [
+                        TextButton(
+                          onPressed: () => Navigator.pop(ctx, false),
+                          child: const Text('取消'),
+                        ),
+                        ElevatedButton(
+                          onPressed: () => Navigator.pop(ctx, true),
+                          style: ElevatedButton.styleFrom(backgroundColor: AppColors.accent),
+                          child: const Text('退出', style: TextStyle(color: Colors.white)),
+                        ),
+                      ],
+                    ),
+                  );
+                  if (confirm == true) {
+                    await context.read<AuthProvider>().signOut();
+                    if (!context.mounted) return;
+                    // 跳转到登录页
+                    Navigator.pushAndRemoveUntil(
+                      context,
+                      MaterialPageRoute(builder: (_) => const LoginScreen()),
+                      (route) => false,
+                    );
+                  }
+                },
+              ),
+              const SizedBox(height: 16),
+              // 版本信息
+              Text(
+                'LoveApp v1.0.0',
+                style: TextStyle(fontSize: 12, color: Colors.grey[400]),
+              ),
+              const SizedBox(height: 8),
+            ],
+          ),
+        ),
+      ),
       body: SafeArea(
         child: SingleChildScrollView(
           child: Column(
@@ -157,7 +290,10 @@ class _HomeScreenState extends State<HomeScreen> {
                   childAspectRatio: 1.8,
                   children: [
                     _buildNavCard(
-                        '📝', '恋爱日记', '记录甜蜜日常', () {}), // V1.1 实现
+                      '📝', '恋爱日记', '记录甜蜜日常',
+                      () => Navigator.push(context,
+                          MaterialPageRoute(builder: (_) => const DiaryScreen())),
+                    ),
                     _buildNavCard(
                       '💌',
                       '小纸条',
@@ -165,7 +301,11 @@ class _HomeScreenState extends State<HomeScreen> {
                       () => Navigator.push(context,
                           MaterialPageRoute(builder: (_) => const NoteListScreen())),
                     ),
-                    _buildNavCard('📸', '回忆墙', '我们的照片', () {}), // V1.1 实现
+                    _buildNavCard(
+                      '📸', '回忆墙', '我们的照片',
+                      () => Navigator.push(context,
+                          MaterialPageRoute(builder: (_) => const AlbumScreen())),
+                    ),
                     _buildNavCard(
                       '⏰',
                       '纪念日',
@@ -261,6 +401,42 @@ class _HomeScreenState extends State<HomeScreen> {
             const Icon(Icons.chevron_right, color: AppColors.textLight, size: 20),
           ],
         ),
+      ),
+    );
+  }
+
+  /// 弹出修改昵称对话框
+  void _showEditNickname(BuildContext context) {
+    final auth = context.read<AuthProvider>();
+    final controller = TextEditingController(text: auth.currentUser?.nickname ?? '');
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('修改昵称'),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          decoration: const InputDecoration(
+            hintText: '输入新昵称',
+            border: OutlineInputBorder(),
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('取消')),
+          ElevatedButton(
+            onPressed: () async {
+              final name = controller.text.trim();
+              if (name.isEmpty) return;
+              try {
+                await auth.updateNickname(name);
+                Navigator.pop(ctx);
+              } catch (_) {
+                // 已通过日志记录
+              }
+            },
+            child: const Text('保存'),
+          ),
+        ],
       ),
     );
   }
