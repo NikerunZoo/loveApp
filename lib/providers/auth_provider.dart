@@ -43,6 +43,16 @@ class AuthProvider extends ChangeNotifier {
     if (user == null) return false;
     try {
       _currentUser = await _loadUserProfile(user);
+
+      // 同时恢复配对关系
+      if (_couple == null) {
+        final coupleId = await _coupleService.getMyCoupleId(user.id);
+        if (coupleId != null) {
+          final c = await _coupleService.getCouple(coupleId);
+          if (c != null) _couple = Couple.fromSupabase(c);
+        }
+      }
+
       notifyListeners();
       return true;
     } catch (_) {

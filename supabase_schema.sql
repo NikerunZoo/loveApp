@@ -61,6 +61,9 @@ CREATE TABLE IF NOT EXISTS public.note (
   created_at TIMESTAMPTZ DEFAULT NOW()
 );
 
+-- 补加 from_user_name 列（兼容已存在的表）
+ALTER TABLE public.note ADD COLUMN IF NOT EXISTS from_user_name TEXT;
+
 -- 6. anniversary 表（纪念日）
 CREATE TABLE IF NOT EXISTS public.anniversary (
   id BIGSERIAL PRIMARY KEY,
