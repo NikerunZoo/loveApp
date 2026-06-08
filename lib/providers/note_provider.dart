@@ -42,8 +42,8 @@ class NoteProvider extends ChangeNotifier {
         NoteService.getReceived(userId: userId, sessionToken: sessionToken),
         NoteService.getSent(userId: userId, sessionToken: sessionToken),
       ]);
-      _received = results[0] as List<LoveNote>;
-      _sent = results[1] as List<LoveNote>;
+      _received = results[0];
+      _sent = results[1];
     } finally {
       _isLoading = false;
       notifyListeners();
